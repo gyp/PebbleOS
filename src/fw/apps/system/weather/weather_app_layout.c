@@ -5,6 +5,7 @@
 #include "weather_math.h"
 #include "applib/graphics/gdraw_command_transforms.h"
 #include "resource_ids.pin.h"
+#include "shell/prefs.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -496,8 +497,23 @@ static const char *prv_compass8(int deg) {
   return kDirs[((deg + 22) / 45) & 7];
 }
 
-// The forecast description: "High UV. Winds SW at 12mph. Precipitation 20%." —
-// warning first, then wind (direction when the record carries it), then precip.
+// Wind arrives as mph (the phone converts metric responses); shown in the
+// user's distance unit, so a kilometers pref converts back to km/h. The alert
+// ladder above still compares the raw mph value.
+static int prv_wind_display_speed(int wind_mph) {
+  if (shell_prefs_get_units_distance() == UnitsDistance_KM) {
+    return (wind_mph * 1609 + 500) / 1000;
+  }
+  return wind_mph;
+}
+
+static const char *prv_wind_display_unit(void) {
+  return (shell_prefs_get_units_distance() == UnitsDistance_KM) ? "km/h" : "mph";
+}
+
+// The forecast description: "High UV. Winds SW at 12mph. Precipitation 20%."
+// ("...19km/h..." on a kilometers pref) — warning first, then wind (direction
+// when the record carries it), then precip.
 // Sentences drop out cleanly when their reading is off the wire.
 static void prv_build_forecast_desc(const WeatherLocationForecast *f,
                                     char *buf, size_t buf_size) {
@@ -511,12 +527,14 @@ static void prv_build_forecast_desc(const WeatherLocationForecast *f,
                           (strstr(alert, "Wind") != NULL) ||
                           (strstr(alert, "breeze") != NULL);
   if (f->today_wind_mph >= 0 && (size_t)n < buf_size) {
+    const int wind_speed = prv_wind_display_speed(f->today_wind_mph);
+    const char *wind_unit = prv_wind_display_unit();
     if (f->today_wind_dir_deg >= 0) {
-      n += snprintf(buf + n, buf_size - n, wind_alert ? " %s at %dmph." : " Winds %s at %dmph.",
-                    prv_compass8(f->today_wind_dir_deg), f->today_wind_mph);
+      n += snprintf(buf + n, buf_size - n, wind_alert ? " %s at %d%s." : " Winds %s at %d%s.",
+                    prv_compass8(f->today_wind_dir_deg), wind_speed, wind_unit);
     } else {
-      n += snprintf(buf + n, buf_size - n, wind_alert ? " At %dmph." : " Winds at %dmph.",
-                    f->today_wind_mph);
+      n += snprintf(buf + n, buf_size - n, wind_alert ? " At %d%s." : " Winds at %d%s.", wind_speed,
+                    wind_unit);
     }
     if (n < 0) return;
   }

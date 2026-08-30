@@ -60,6 +60,15 @@
 #include "stubs_window_manager.h"
 #include "stubs_window_stack.h"
 
+// The layout picks the wind display unit from this pref.
+#include "shell/prefs.h"
+
+static UnitsDistance s_units_distance;
+
+UnitsDistance shell_prefs_get_units_distance(void) {
+  return s_units_distance;
+}
+
 // Helper Functions
 /////////////////////
 
@@ -94,6 +103,8 @@ GContext *graphics_context_get_current_context(void) {
 }
 
 void test_weather_app_layout__initialize(void) {
+  s_units_distance = UnitsDistance_Miles;
+
   fb = malloc(sizeof(FrameBuffer));
   framebuffer_init(fb, &(GSize) {DISP_COLS, DISP_ROWS});
 
@@ -156,6 +167,46 @@ static void prv_create_layout_and_render(WeatherLocationForecast *today,
 //////////////////////
 
 void test_weather_app_layout__render_palo_alto(void) {
+  WeatherLocationForecast today = {
+    .location_name = "PALO ALTO",
+    .today_wmo = -1,
+    .today_humidity = -1,
+    .today_visibility_m = -1,
+    .today_precip_sum_mm = -1,
+    .current_temp = 68,
+    .today_high = 68,
+    .today_low = 58,
+    .today_uv = 5,
+    .today_uv_now = 5,
+    .today_precip_mm = 20,
+    .today_wind_mph = 8,
+    .today_wind_dir_deg = 270,
+    .today_feels = 66,
+    .current_weather_type = WeatherType_Sun,
+    .current_weather_phrase = "Sunny",
+  };
+  WeatherLocationForecast next = {
+    .location_name = "PALO ALTO",
+    .today_wmo = -1,
+    .today_humidity = -1,
+    .today_visibility_m = -1,
+    .today_precip_sum_mm = -1,
+    .current_temp = 62,
+    .today_high = 62,
+    .today_low = 52,
+    .current_weather_type = WeatherType_PartlyCloudy,
+    .current_weather_phrase = "Partly Cloudy",
+  };
+
+  prv_create_layout_and_render(&today, &next);
+  cl_check(gbitmap_pbi_eq(&s_ctx.dest_bitmap, TEST_PBI_FILE));
+}
+
+// Same data as render_palo_alto, kilometers pref: the wind sentence converts
+// its mph reading for display ("W at 13km/h", not "W at 8mph").
+void test_weather_app_layout__render_palo_alto_metric_units(void) {
+  s_units_distance = UnitsDistance_KM;
+
   WeatherLocationForecast today = {
     .location_name = "PALO ALTO",
     .today_wmo = -1,
