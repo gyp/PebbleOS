@@ -416,6 +416,21 @@ static bool prv_precip_is_the_headline(WeatherType t) {
          (t == WeatherType_RainAndSnow);
 }
 
+// Temperatures reach the watch in whatever unit the phone renders them in, which
+// the weather units pref now names. The ladder's cutoffs below are Celsius, so
+// convert the CUTOFFS rather than the readings: they are constants, so this stays
+// exact and no reading is ever round-tripped. Precipitation and visibility are
+// always metric on the wire and need no such treatment.
+// A phone too old to sync the pref leaves it unset, and the cutoffs are used as
+// written — the pre-existing behaviour, wrong for Fahrenheit but unchanged.
+static int prv_temp_threshold(int celsius) {
+  if (shell_prefs_get_units_weather() != UnitsWeather_Imperial) {
+    return celsius;
+  }
+  const int ninths = celsius * 9;
+  return ((ninths >= 0) ? (ninths + 2) / 5 : (ninths - 2) / 5) + 32;
+}
+
 // The day's weather WARNING, one short call, picked by severity — dangerous
 // conditions first, then exposure, then the rain question, then a calm sign-off
 // (the newspaper version's ladder, verbatim). v4.2 raw readings are -1 on older
@@ -443,14 +458,14 @@ static void prv_build_alert(const WeatherLocationForecast *f, char *buf, size_t 
     alert = "Flood risk";
   } else if (f->today_wind_mph >= 25) {
     alert = "Strong winds";
-  } else if (high_known && f->today_high <= 0) {       // an ice day
+  } else if (high_known && f->today_high <= prv_temp_threshold(0)) {   // an ice day
     alert = "Below freezing";
-  } else if (low_known && f->today_low <= -4) {
+  } else if (low_known && f->today_low <= prv_temp_threshold(-4)) {
     alert = "Hard frost";
-  } else if (feels_known && f->today_feels <= 0 &&
-             temp_known && f->current_temp > 0) {      // wind chill crosses zero
+  } else if (feels_known && f->today_feels <= prv_temp_threshold(0) &&
+             temp_known && f->current_temp > prv_temp_threshold(0)) {  // wind chill crosses zero
     alert = "Feels below freezing";
-  } else if (high_known && f->today_high >= 30) {
+  } else if (high_known && f->today_high >= prv_temp_threshold(30)) {
     alert = "Heatwave";
   } else if (f->today_uv >= 8) {
     alert = "Very high UV";
@@ -459,7 +474,7 @@ static void prv_build_alert(const WeatherLocationForecast *f, char *buf, size_t 
   } else if (wmo == 45 || wmo == 48 ||                 // fog / depositing rime fog
              (f->today_visibility_m >= 0 && f->today_visibility_m <= 1000)) {
     alert = "Poor visibility";
-  } else if (f->today_humidity >= 85 && high_known && f->today_high >= 20) {
+  } else if (f->today_humidity >= 85 && high_known && f->today_high >= prv_temp_threshold(20)) {
     alert = "High humidity";
   } else if (!prv_precip_is_the_headline(t) && f->today_precip_mm >= 60) {
     snprintf(likely, sizeof(likely), "%s likely", prv_precip_noun(t));
@@ -480,7 +495,8 @@ static void prv_build_alert(const WeatherLocationForecast *f, char *buf, size_t 
       alert = "Calm breeze";
     } else if (t == WeatherType_PartlyCloudy) {
       alert = "Fair conditions";
-    } else if (temp_known && f->current_temp >= 12 && f->current_temp <= 24) {
+    } else if (temp_known && f->current_temp >= prv_temp_threshold(12) &&
+               f->current_temp <= prv_temp_threshold(24)) {
       alert = "Mild conditions";
     } else {
       alert = "All clear";

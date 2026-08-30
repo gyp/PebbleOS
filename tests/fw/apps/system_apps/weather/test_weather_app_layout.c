@@ -290,6 +290,48 @@ void test_weather_app_layout__render_palo_alto_weather_units_override(void) {
   cl_check(gbitmap_pbi_eq(&s_ctx.dest_bitmap, TEST_PBI_FILE));
 }
 
+// A Fahrenheit day: 30F is a cold winter day, but the ladder's cutoffs are Celsius,
+// so before the weather pref existed this rendered "Heatwave." (today_high >= 30).
+// With the pref synced the cutoffs convert to Fahrenheit and it reads as freezing.
+void test_weather_app_layout__render_fahrenheit_cold_day_is_not_a_heatwave(void) {
+  s_units_distance = UnitsDistance_Miles;
+  s_units_weather = UnitsWeather_Imperial;
+
+  WeatherLocationForecast today = {
+    .location_name = "CHICAGO",
+    .today_wmo = -1,
+    .today_humidity = -1,
+    .today_visibility_m = -1,
+    .today_precip_sum_mm = -1,
+    .current_temp = 30,
+    .today_high = 30,
+    .today_low = 22,
+    .today_uv = 1,
+    .today_uv_now = 1,
+    .today_precip_mm = 0,
+    .today_wind_mph = 6,
+    .today_wind_dir_deg = 315,
+    .today_feels = 24,
+    .current_weather_type = WeatherType_CloudyDay,
+    .current_weather_phrase = "Cloudy",
+  };
+  WeatherLocationForecast next = {
+    .location_name = "CHICAGO",
+    .today_wmo = -1,
+    .today_humidity = -1,
+    .today_visibility_m = -1,
+    .today_precip_sum_mm = -1,
+    .current_temp = 28,
+    .today_high = 28,
+    .today_low = 19,
+    .current_weather_type = WeatherType_LightSnow,
+    .current_weather_phrase = "Light Snow",
+  };
+
+  prv_create_layout_and_render(&today, &next);
+  cl_check(gbitmap_pbi_eq(&s_ctx.dest_bitmap, TEST_PBI_FILE));
+}
+
 static void prv_render_long_strings_test(bool is_current_location) {
   WeatherLocationForecast today = {
     .location_name = "QWERTYUIO ASEDDFFGHHJ",
