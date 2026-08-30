@@ -56,6 +56,20 @@ typedef enum UnitsDistance {
 UnitsDistance shell_prefs_get_units_distance(void);
 void shell_prefs_set_units_distance(UnitsDistance newUnit);
 
+// The phone's Weather units setting, synced so the watch can label weather
+// quantities the way the weather app on the phone does. Unset until a phone
+// that knows the key syncs it; callers fall back to UnitsDistance then.
+typedef enum UnitsWeather {
+  UnitsWeather_Metric,
+  UnitsWeather_Imperial,
+  UnitsWeather_UkHybrid,
+  UnitsWeatherCount,
+  UnitsWeather_Unset = 0xFF,
+} UnitsWeather;
+
+UnitsWeather shell_prefs_get_units_weather(void);
+void shell_prefs_set_units_weather(UnitsWeather newUnit);
+
 // The backlight preferences are required in all shells, but the settings are
 // hardcoded when running PRF.
 

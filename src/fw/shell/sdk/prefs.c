@@ -286,6 +286,10 @@ UnitsDistance shell_prefs_get_units_distance(void) {
   return UnitsDistance_Miles;
 }
 
+UnitsWeather shell_prefs_get_units_weather(void) {
+  return UnitsWeather_Unset;
+}
+
 GColor shell_prefs_get_theme_highlight_color(void) {
   return PBL_IF_COLOR_ELSE(GColorVividCerulean, GColorBlack);
 }

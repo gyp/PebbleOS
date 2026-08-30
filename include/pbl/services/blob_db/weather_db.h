@@ -89,7 +89,7 @@ typedef struct PACKED {
 // ---------------------------------------------------------------------------
 typedef struct PACKED {
   uint8_t precip_probability;  // 0..100 (%), 255 if unknown
-  uint8_t wind_speed;          // whole units, same unit as today_wind_speed; 255 if unknown
+  uint8_t wind_speed;          // whole mph, same unit as today_wind_speed; 255 if unknown
   uint8_t uv_index_x10;        // UV index * 10 (0..110), 255 if unknown
 } WeatherDBDailyMetrics;
 
@@ -115,7 +115,7 @@ typedef struct PACKED {
   int16_t today_feels_like_temp;    // WEATHER_SERVICE_LOCATION_FORECAST_UNKNOWN_TEMP if unknown
   int16_t today_uv_index_x10;       // UV index * 10 (0..110), or -1 if unknown
   int16_t today_precip_probability; // 0..100 (%), or -1 if unknown
-  uint16_t today_wind_speed;        // whole units (km/h or mph per phone), 0 if unknown
+  uint16_t today_wind_speed;        // whole mph (the phone converts metric responses), 0 if unknown
   uint16_t today_wind_direction;    // degrees 0..359, 0xFFFF if unknown
   int16_t latitude_e2;              // latitude * 100 (for the globe), INT16_MIN if unknown
   int16_t longitude_e2;             // longitude * 100 (for the globe), INT16_MIN if unknown

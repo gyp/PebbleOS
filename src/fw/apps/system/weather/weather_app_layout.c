@@ -5,6 +5,7 @@
 #include "weather_math.h"
 #include "applib/graphics/gdraw_command_transforms.h"
 #include "resource_ids.pin.h"
+#include "shell/prefs.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -415,6 +416,21 @@ static bool prv_precip_is_the_headline(WeatherType t) {
          (t == WeatherType_RainAndSnow);
 }
 
+// Temperatures reach the watch in whatever unit the phone renders them in, which
+// the weather units pref now names. The ladder's cutoffs below are Celsius, so
+// convert the CUTOFFS rather than the readings: they are constants, so this stays
+// exact and no reading is ever round-tripped. Precipitation and visibility are
+// always metric on the wire and need no such treatment.
+// A phone too old to sync the pref leaves it unset, and the cutoffs are used as
+// written — the pre-existing behaviour, wrong for Fahrenheit but unchanged.
+static int prv_temp_threshold(int celsius) {
+  if (shell_prefs_get_units_weather() != UnitsWeather_Imperial) {
+    return celsius;
+  }
+  const int ninths = celsius * 9;
+  return ((ninths >= 0) ? (ninths + 2) / 5 : (ninths - 2) / 5) + 32;
+}
+
 // The day's weather WARNING, one short call, picked by severity — dangerous
 // conditions first, then exposure, then the rain question, then a calm sign-off
 // (the newspaper version's ladder, verbatim). v4.2 raw readings are -1 on older
@@ -442,14 +458,14 @@ static void prv_build_alert(const WeatherLocationForecast *f, char *buf, size_t 
     alert = "Flood risk";
   } else if (f->today_wind_mph >= 25) {
     alert = "Strong winds";
-  } else if (high_known && f->today_high <= 0) {       // an ice day
+  } else if (high_known && f->today_high <= prv_temp_threshold(0)) {   // an ice day
     alert = "Below freezing";
-  } else if (low_known && f->today_low <= -4) {
+  } else if (low_known && f->today_low <= prv_temp_threshold(-4)) {
     alert = "Hard frost";
-  } else if (feels_known && f->today_feels <= 0 &&
-             temp_known && f->current_temp > 0) {      // wind chill crosses zero
+  } else if (feels_known && f->today_feels <= prv_temp_threshold(0) &&
+             temp_known && f->current_temp > prv_temp_threshold(0)) {  // wind chill crosses zero
     alert = "Feels below freezing";
-  } else if (high_known && f->today_high >= 30) {
+  } else if (high_known && f->today_high >= prv_temp_threshold(30)) {
     alert = "Heatwave";
   } else if (f->today_uv >= 8) {
     alert = "Very high UV";
@@ -458,7 +474,7 @@ static void prv_build_alert(const WeatherLocationForecast *f, char *buf, size_t 
   } else if (wmo == 45 || wmo == 48 ||                 // fog / depositing rime fog
              (f->today_visibility_m >= 0 && f->today_visibility_m <= 1000)) {
     alert = "Poor visibility";
-  } else if (f->today_humidity >= 85 && high_known && f->today_high >= 20) {
+  } else if (f->today_humidity >= 85 && high_known && f->today_high >= prv_temp_threshold(20)) {
     alert = "High humidity";
   } else if (!prv_precip_is_the_headline(t) && f->today_precip_mm >= 60) {
     snprintf(likely, sizeof(likely), "%s likely", prv_precip_noun(t));
@@ -479,7 +495,8 @@ static void prv_build_alert(const WeatherLocationForecast *f, char *buf, size_t 
       alert = "Calm breeze";
     } else if (t == WeatherType_PartlyCloudy) {
       alert = "Fair conditions";
-    } else if (temp_known && f->current_temp >= 12 && f->current_temp <= 24) {
+    } else if (temp_known && f->current_temp >= prv_temp_threshold(12) &&
+               f->current_temp <= prv_temp_threshold(24)) {
       alert = "Mild conditions";
     } else {
       alert = "All clear";
@@ -496,8 +513,30 @@ static const char *prv_compass8(int deg) {
   return kDirs[((deg + 22) / 45) & 7];
 }
 
-// The forecast description: "High UV. Winds SW at 12mph. Precipitation 20%." —
-// warning first, then wind (direction when the record carries it), then precip.
+// Wind arrives as mph (the phone converts metric responses) and is displayed in
+// the unit the user picked for weather. The phone's Weather units setting is the
+// right source, but only newer phones sync it; until then fall back to the
+// distance pref. UK reports wind in mph, so only Metric is metric here.
+// The alert ladder above still compares the raw mph value.
+static bool prv_wind_display_is_metric(void) {
+  const UnitsWeather weather_units = shell_prefs_get_units_weather();
+  if (weather_units == UnitsWeather_Unset) {
+    return shell_prefs_get_units_distance() == UnitsDistance_KM;
+  }
+  return weather_units == UnitsWeather_Metric;
+}
+
+static int prv_wind_display_speed(int wind_mph) {
+  return prv_wind_display_is_metric() ? (wind_mph * 1609 + 500) / 1000 : wind_mph;
+}
+
+static const char *prv_wind_display_unit(void) {
+  return prv_wind_display_is_metric() ? "km/h" : "mph";
+}
+
+// The forecast description: "High UV. Winds SW at 12mph. Precipitation 20%."
+// ("...19km/h..." on a kilometers pref) — warning first, then wind (direction
+// when the record carries it), then precip.
 // Sentences drop out cleanly when their reading is off the wire.
 static void prv_build_forecast_desc(const WeatherLocationForecast *f,
                                     char *buf, size_t buf_size) {
@@ -511,12 +550,14 @@ static void prv_build_forecast_desc(const WeatherLocationForecast *f,
                           (strstr(alert, "Wind") != NULL) ||
                           (strstr(alert, "breeze") != NULL);
   if (f->today_wind_mph >= 0 && (size_t)n < buf_size) {
+    const int wind_speed = prv_wind_display_speed(f->today_wind_mph);
+    const char *wind_unit = prv_wind_display_unit();
     if (f->today_wind_dir_deg >= 0) {
-      n += snprintf(buf + n, buf_size - n, wind_alert ? " %s at %dmph." : " Winds %s at %dmph.",
-                    prv_compass8(f->today_wind_dir_deg), f->today_wind_mph);
+      n += snprintf(buf + n, buf_size - n, wind_alert ? " %s at %d%s." : " Winds %s at %d%s.",
+                    prv_compass8(f->today_wind_dir_deg), wind_speed, wind_unit);
     } else {
-      n += snprintf(buf + n, buf_size - n, wind_alert ? " At %dmph." : " Winds at %dmph.",
-                    f->today_wind_mph);
+      n += snprintf(buf + n, buf_size - n, wind_alert ? " At %d%s." : " Winds at %d%s.", wind_speed,
+                    wind_unit);
     }
     if (n < 0) return;
   }
