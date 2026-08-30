@@ -497,18 +497,25 @@ static const char *prv_compass8(int deg) {
   return kDirs[((deg + 22) / 45) & 7];
 }
 
-// Wind arrives as mph (the phone converts metric responses); shown in the
-// user's distance unit, so a kilometers pref converts back to km/h. The alert
-// ladder above still compares the raw mph value.
-static int prv_wind_display_speed(int wind_mph) {
-  if (shell_prefs_get_units_distance() == UnitsDistance_KM) {
-    return (wind_mph * 1609 + 500) / 1000;
+// Wind arrives as mph (the phone converts metric responses) and is displayed in
+// the unit the user picked for weather. The phone's Weather units setting is the
+// right source, but only newer phones sync it; until then fall back to the
+// distance pref. UK reports wind in mph, so only Metric is metric here.
+// The alert ladder above still compares the raw mph value.
+static bool prv_wind_display_is_metric(void) {
+  const UnitsWeather weather_units = shell_prefs_get_units_weather();
+  if (weather_units == UnitsWeather_Unset) {
+    return shell_prefs_get_units_distance() == UnitsDistance_KM;
   }
-  return wind_mph;
+  return weather_units == UnitsWeather_Metric;
+}
+
+static int prv_wind_display_speed(int wind_mph) {
+  return prv_wind_display_is_metric() ? (wind_mph * 1609 + 500) / 1000 : wind_mph;
 }
 
 static const char *prv_wind_display_unit(void) {
-  return (shell_prefs_get_units_distance() == UnitsDistance_KM) ? "km/h" : "mph";
+  return prv_wind_display_is_metric() ? "km/h" : "mph";
 }
 
 // The forecast description: "High UV. Winds SW at 12mph. Precipitation 20%."
